@@ -1,1 +1,205 @@
-<H1>HI</H1>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Studio Nada Sleiman - Alignement A4 Parfait</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --bg: #0f172a; --accent: #6366f1; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; padding: 20px; }
+
+        /* INTERFACE ÉDITEUR */
+        .editor { max-width: 800px; margin: 0 auto; background: #1e293b; padding: 20px; border-radius: 12px; }
+        .row-set { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        input, select { background: #0f172a; border: 1px solid #334155; color: white; padding: 10px; border-radius: 6px; }
+        .word-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .btn { cursor: pointer; border: none; border-radius: 6px; padding: 12px; font-weight: bold; width: 100%; margin-top: 10px; }
+        .btn-gen { background: var(--accent); color: white; }
+        .btn-add { background: #334155; color: #cbd5e1; }
+        .ctrls { display: none; margin-top: 20px; gap: 10px; }
+        .btn-dl { background: #10b981; color: white; flex: 2; }
+        .btn-mode { background: #475569; color: white; flex: 1; }
+
+        /* ZONE PDF - ALIGNEMENT HAUT STRICT */
+        #A4-strict-page {
+            display: none;
+            width: 210mm;
+            min-height: 296mm;
+            padding: 10mm 15mm; /* Marges ajustées pour commencer plus haut */
+            background: white;
+            color: black;
+            box-sizing: border-box;
+            position: relative;
+        }
+
+        .pdf-header { display: flex; justify-content: space-between; border-bottom: 2px solid black; padding-bottom: 5px; margin-bottom: 15px; font-weight: bold; font-size: 11pt; }
+        .pdf-title { text-align: center; border: 1.5px solid black; padding: 10px; margin-bottom: 20px; background: #f8fafc; }
+        .pdf-title h2 { margin: 0; font-size: 18pt; text-transform: uppercase; }
+
+        /* La grille ne force plus de hauteur fixe pour coller au titre */
+        .pdf-grid-zone { 
+            display: flex; 
+            justify-content: center; 
+            align-items: flex-start; /* Alignement vers le haut */
+            padding: 10px 0;
+            margin-bottom: 20px;
+        }
+        .cross-box { display: grid; gap: 1px; background: black; border: 2px solid black; }
+        .c { width: 30px; height: 30px; background: white; position: relative; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        .void { background: #cbd5e1 !important; }
+        .n { position: absolute; top: 1px; left: 2px; font-size: 7pt; color: #444; }
+
+        .clues-box { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; margin-top: 10px; }
+        .clue-h { font-weight: 900; text-transform: uppercase; border-bottom: 1.5px solid black; margin-bottom: 5px; font-size: 11pt; }
+        .clue-txt { font-size: 10pt; margin-bottom: 4px; line-height: 1.2; }
+
+        .is-student .letter { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="editor">
+    <h2 style="text-align:center">Studio Mme Nada Sleiman</h2>
+    <div class="row-set">
+        <input type="text" id="t" placeholder="Titre de la leçon">
+        <select id="diff"><option>FACILE</option><option selected>MOYEN</option><option>DIFFICILE</option></select>
+        <input type="text" id="cl" placeholder="Classe (ex: 3ème B)">
+    </div>
+    <div id="list">
+        <div class="word-row"><input type="text" class="w" placeholder="MOT" style="width:120px"><input type="text" class="d" placeholder="Définition" style="flex:1"></div>
+    </div>
+    <button class="btn btn-add" onclick="addR()">+ Ajouter un mot</button>
+    <button class="btn btn-gen" onclick="build()">Générer la fiche</button>
+
+    <div class="ctrls" id="c">
+        <button class="btn btn-mode" onclick="setM('s')">VUE ÉLÈVE</button>
+        <button class="btn btn-mode" onclick="setM('t')">VUE CORRIGÉE</button>
+        <button class="btn btn-dl" onclick="dl()">TÉLÉCHARGER LE PDF</button>
+    </div>
+</div>
+
+<div id="A4-strict-page" class="is-student">
+    <div class="pdf-header">
+        <span>Nom: _________________</span>
+        <span id="o-cl">Classe: </span>
+        <span>Date: __/__/202_</span>
+    </div>
+    <div class="pdf-title"><h2 id="o-t">VOCABULAIRE</h2></div>
+    <div class="pdf-grid-zone"><div id="g-m" class="cross-box"></div></div>
+    <div class="clues-box">
+        <div><div class="clue-h">Horizontalement</div><div id="l-h"></div></div>
+        <div><div class="clue-h">Verticalement</div><div id="l-v"></div></div>
+    </div>
+</div>
+
+<script>
+    function addR() {
+        const d = document.createElement('div'); d.className='word-row';
+        d.innerHTML = `<input type="text" class="w" style="width:120px"><input type="text" class="d" style="flex:1"><button onclick="this.parentElement.remove()" style="background:none; border:none; color:red; cursor:pointer">✕</button>`;
+        document.getElementById('list').appendChild(d);
+    }
+    function setM(m) { document.getElementById('A4-strict-page').className = (m==='s'?'is-student':''); }
+
+    function build() {
+        const words = [];
+        document.querySelectorAll('.word-row').forEach(r => {
+            const w = r.querySelector('.w').value.trim().toUpperCase();
+            const d = r.querySelector('.d').value.trim();
+            if(w && d) words.push({w,d});
+        });
+        if(words.length<2) return alert("Minimum 2 mots.");
+        document.getElementById('o-t').innerText = document.getElementById('t').value || "VOCABULAIRE";
+        document.getElementById('o-cl').innerText = "Classe: " + (document.getElementById('cl').value || "____");
+        const layout = solve(words);
+        render(layout);
+        document.getElementById('A4-strict-page').style.display = 'block';
+        document.getElementById('c').style.display = 'flex';
+    }
+
+    function solve(data) {
+        data.sort((a,b) => b.w.length - a.w.length);
+        const grid = Array(40).fill().map(() => Array(40).fill(null));
+        const placed = [];
+        for(let i=0; i<data[0].w.length; i++) grid[20][15+i] = { c: data[0].w[i], n: i===0?1:null };
+        placed.push({...data[0], r: 20, c: 15, dir: 'H', n: 1});
+        let count = 2;
+        for(let i=1; i<data.length; i++) {
+            let ok = false;
+            for(let p of placed) {
+                for(let j=0; j<p.w.length; j++) {
+                    for(let k=0; k<data[i].w.length; k++) {
+                        if(p.w[j] === data[i].w[k]) {
+                            const dir = p.dir === 'H' ? 'V' : 'H';
+                            const rr = dir === 'V' ? p.r - k : p.r + j;
+                            const cc = dir === 'H' ? p.c - k : p.c + j;
+                            if(canFit(data[i].w, rr, cc, dir, grid)) {
+                                for(let l=0; l<data[i].w.length; l++) {
+                                    const r = rr+(dir==='V'?l:0), c = cc+(dir==='H'?l:0);
+                                    grid[r][c] = { c: data[i].w[l], n: l===0?count:(grid[r][c]?.n||null) };
+                                }
+                                placed.push({...data[i], r: rr, c: cc, dir, n: count++});
+                                ok = true; break;
+                            }
+                        }
+                    }
+                    if(ok) break;
+                }
+                if(ok) break;
+            }
+        }
+        return { grid, placed };
+    }
+
+    function canFit(w, r, c, d, g) {
+        if(r<1 || c<1 || r>38 || c>38) return false;
+        for(let i=0; i<w.length; i++) {
+            const tr = r+(d==='V'?i:0), tc = c+(d==='H'?i:0);
+            if(g[tr][tc] && g[tr][tc].c !== w[i]) return false;
+        }
+        return true;
+    }
+
+    function render(res) {
+        let minR=40, maxR=0, minC=40, maxC=0;
+        res.grid.forEach((row, r) => row.forEach((cell, c) => {
+            if(cell) { minR=Math.min(minR,r); maxR=Math.max(maxR,r); minC=Math.min(minC,c); maxC=Math.max(maxC,c); }
+        }));
+        const m = document.getElementById('g-m'); m.innerHTML = '';
+        const w = maxC - minC + 1;
+        const sz = Math.min(30, Math.floor(580/w));
+        m.style.gridTemplateColumns = `repeat(${w}, ${sz}px)`;
+        for(let r=minR; r<=maxR; r++) {
+            for(let c=minC; c<=maxC; c++) {
+                const cell = res.grid[r][c];
+                const div = document.createElement('div');
+                div.className = cell ? 'c' : 'c void';
+                div.style.width = sz+'px'; div.style.height = sz+'px';
+                if(cell) {
+                    if(cell.n) div.innerHTML += `<span class="n" style="font-size:${sz*0.3}px">${cell.n}</span>`;
+                    div.innerHTML += `<span class="letter" style="font-size:${sz*0.6}px">${cell.c}</span>`;
+                }
+                m.appendChild(div);
+            }
+        }
+        const lh = document.getElementById('l-h'), lv = document.getElementById('l-v');
+        lh.innerHTML = ''; lv.innerHTML = '';
+        res.placed.sort((a,b)=>a.n-b.n).forEach(p => {
+            const h = `<div class="clue-txt"><strong>${p.n}.</strong> ${p.d}</div>`;
+            if(p.dir==='H') lh.innerHTML += h; else lv.innerHTML += h;
+        });
+    }
+
+    function dl() {
+        const element = document.getElementById('A4-strict-page');
+        const opt = {
+            margin: 0,
+            filename: 'Fiche_A4_Pro.pdf',
+            image: { type: 'jpeg', quality: 1 },
+            html2canvas: { scale: 3, useCORS: true, scrollY: 0 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        html2pdf().set(opt).from(element).save();
+    }
+</script>
+</body>
+</html>
